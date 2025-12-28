@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wingman Level-widget</title>
+  <style>
+    :root { --bg:#0b0c10; --card:#111318; --muted:#7a8194; --text:#e9ecf1; --accent:#7dd3fc; --ring:#2b2f3a; --good:#86efac; --warn:#fde047; --bad:#fda4af; }
+    html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+    .wrap{max-width:520px;margin:24px auto;padding:20px}
+    .card{background:var(--card);border:1px solid var(--ring);border-radius:18px;padding:18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+    .row{display:flex;gap:12px;align-items:center}
+    .spread{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px}
+    .label{font-size:12px;color:var(--muted)}
+    .lvl{font-weight:800;font-size:32px}
+    .xp{font-size:18px;font-weight:600}
+    .bar{width:100%;height:12px;background:#1c1f27;border-radius:999px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--ring)}
+    .bar>div{height:100%;width:0%;background:linear-gradient(90deg,var(--accent),#60a5fa);transition:width .6s cubic-bezier(.2,.7,.2,1)}
+    .input{flex:1;padding:12px 14px;border:1px solid var(--ring);background:#0e1015;border-radius:12px;color:var(--text);outline:none}
+    .btn{padding:12px 14px;border:1px solid var(--ring);background:#0e1015;border-radius:12px;color:var(--text);cursor:pointer}
+    .btn[disabled]{opacity:.5;cursor:not-allowed}
+    .msg{min-height:20px;margin-top:6px;font-size:14px}
+    .ok{color:var(--good)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .pill{display:inline-block;padding:4px 10px;border-radius:999px;border:1px solid var(--ring);font-size:12px;color:var(--muted)}
+    .mt{margin-top:16px}
+    .hint{font-size:12px;color:var(--muted);margin-top:8px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="spread">
+        <div>
+          <div class="label">Nivå</div>
+          <div id="lv" class="lvl">1</div>
+        </div>
+        <div style="text-align:right">
+          <div class="label">XP</div>
+          <div class="xp"><span id="xp">0</span> / <span id="need">1 000</span></div>
+        </div>
+      </div>
+
+      <div class="bar"><div id="bar"></div></div>
+
+      <div class="row mt">
+        <input id="name" class="input" placeholder="Fullständigt kundnamn (t.ex. Linda Larsson)" />
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="code" class="input" placeholder="Kod (t.ex. 181912)" />
+        <button id="claim" class="btn" type="button">Verifiera & få XP</button>
+      </div>
+
+      <div id="msg" class="msg"></div>
+
+      <div class="grid mt">
+        <button id="reset" class="btn" type="button">Återställ</button>
+        <button id="export" class="btn" type="button">Exportera</button>
+        <button id="import" class="btn" type="button">Importera</button>
+        <span class="pill">Sparar i webbläsaren</span>
+      </div>
+
+      <div class="hint">
+        Svårighetsnivåer: Lätt = +1 000 XP • Medel = +2 500 XP • Svår = +5 000 XP • Extrem svår = +10 000 XP
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const LEVEL_THRESHOLDS = [
+      0,1000,2500,3800,5000,6250,7500,10000,15000,22500,30000,38750,48750,60000,75000,
+      93000,112500,122500,145000,175000,200000,220000,230000,245000,260000,275000,
+      285000,298000,310000,305000
+    ];
+
+    const ENTRIES = [
+      { name:"*", code:"181912", diff:"lätt" },
+      { name:"*", code:"183456", diff:"lätt" },
+      { name:"*", code:"183119", diff:"lätt" },
+      { name:"*", code:"187190", diff:"lätt" },
+      { name:"*", code:"188800", diff:"lätt" },
+      { name:"*", code:"181698", diff:"lätt" },
+      { name:"*", code:"189901", diff:"lätt" },
+
+      { name:"*", code:"101212", diff:"lätt" },
+      { name:"*", code:"101010", diff:"lätt" },
+      { name:"*", code:"109900", diff:"lätt" },
+      { name:"*", code:"101918", diff:"lätt" },
+      { name:"*", code:"108877", diff:"lätt" },
+      { name:"*", code:"105665", diff:"lätt" },
+      { name:"*", code:"104323", diff:"lätt" },
+
+      { name:"*", code:"990088", diff:"medel" },
+      { name:"*", code:"993325", diff:"medel" },
+      { name:"*", code:"997654", diff:"medel" },
+      { name:"*", code:"995490", diff:"medel" },
+      { name:"*", code:"991692", diff:"medel" },
+      { name:"*", code:"990872", diff:"medel" },
+      { name:"*", code:"993486", diff:"medel" },
+
+      { name:"*", code:"449988", diff:"medel" },
+      { name:"*", code:"441240", diff:"medel" },
+      { name:"*", code:"440897", diff:"medel" },
+      { name:"*", code:"441877", diff:"medel" },
+      { name:"*", code:"441335", diff:"medel" },
+      { name:"*", code:"449917", diff:"medel" },
+      { name:"*", code:"443212", diff:"medel" },
+
+      { name:"*", code:"884455", diff:"svår" },
+      { name:"*", code:"887098", diff:"svår" },
+      { name:"*", code:"885643", diff:"svår" },
+      { name:"*", code:"889012", diff:"svår" },
+      { name:"*", code:"882453", diff:"svår" },
+      { name:"*", code:"888998", diff:"svår" },
+      { name:"*", code:"881190", diff:"svår" },
+
+      { name:"*", code:"129017", diff:"svår" },
+      { name:"*", code:"125487", diff:"svår" },
+      { name:"*", code:"121236", diff:"svår" },
+      { name:"*", code:"121980", diff:"svår" },
+      { name:"*", code:"124876", diff:"svår" },
+      { name:"*", code:"120090", diff:"svår" },
+      { name:"*", code:"127595", diff:"svår" },
+
+      { name:"*", code:"249900", diff:"extrem" },
+      { name:"*", code:"246588", diff:"extrem" },
+      { name:"*", code:"240082", diff:"extrem" },
+      { name:"*", code:"247698", diff:"extrem" },
+      { name:"*", code:"243169", diff:"extrem" },
+      { name:"*", code:"246091", diff:"extrem" },
+      { name:"*", code:"241095", diff:"extrem" },
+
+      { name:"Linda Larsson",       code:"1010", diff:"lätt" },
+      { name:"Daniel Gillberg",     code:"1414", diff:"lätt" },
+      { name:"Filip Barkman",       code:"1212", diff:"lätt" },
+
+      { name:"Isa Lövengrip",       code:"8756", diff:"medel" },
+      { name:"Saga Vindell",        code:"4543", diff:"medel" },
+      { name:"Pär Danielson",       code:"1209", diff:"medel" },
+
+      { name:"Carl Gustav Eriksson",code:"1222", diff:"svår" },
+      { name:"Vidar Fröstad",       code:"1999", diff:"svår" },
+      { name:"Polly bucnell",       code:"33",   diff:"svår" },
+
+      { name:"Pernilla Jordsdotter",code:"2356", diff:"lätt" },
+      { name:"Jack Värner",         code:"2234", diff:"lätt" },
+      { name:"Erik Gotenson",       code:"2267", diff:"lätt" },
+
+      { name:"Frida märsta",        code:"7899", diff:"medel" },
+      { name:"Johan Svedberg",      code:"9911", diff:"medel" },
+      { name:"Jhon Gudetti",        code:"1000", diff:"medel" },
+
+      { name:"Kasper Karlsson",     code:"9001", diff:"svår" },
+      { name:"Jesper lundvik",      code:"9088", diff:"svår" },
+      { name:"Eliver Österlundberg",code:"9053", diff:"svår" },
+
+      { name:"Melvin Sindor",       code:"2980", diff:"lätt" },
+      { name:"Marva Bo",            code:"4687", diff:"lätt" },
+      { name:"Henrik Jhonsson",     code:"3156", diff:"lätt" },
+
+      { name:"Marco Dino",          code:"7777", diff:"medel" },
+      { name:"Fredrik Nissen",      code:"6688", diff:"medel" },
+      { name:"Oxana Sedunov",       code:"3399", diff:"medel" },
+
+      { name:"Sigurd Lövgren",      code:"1028", diff:"svår" },
+      { name:"Henrik Barkman",      code:"2899", diff:"svår" },
+      { name:"Eva Sigurdson",       code:"6600", diff:"svår" },
+
+      { name:"Malin Älsvbo",        code:"1891", diff:"lätt" },
+      { name:"Saga Sverson",        code:"1893", diff:"lätt" },
+      { name:"Pelle Friberg",       code:"1876", diff:"lätt" },
+
+      { name:"Jacob Hermes",        code:"1812", diff:"medel" },
+      { name:"Sven Bäcker",         code:"1293", diff:"medel" },
+      { name:"Hellena Moore",       code:"1126", diff:"medel" },
+
+      { name:"Fia Åkerlund",        code:"4220", diff:"svår" },
+      { name:"Janica Cavalius",     code:"8089", diff:"svår" },
+      { name:"Ossian Moore",        code:"5118", diff:"svår" },
+
+      { name:"Joel Svedberg",       code:"8901", diff:"lätt" },
+      { name:"Emmy Svedson",        code:"4569", diff:"lätt" },
+      { name:"Per Eriksson",        code:"7168", diff:"lätt" },
+
+      { name:"Hugo svan",           code:"6464", diff:"medel" },
+      { name:"Fredrik Lund",        code:"6790", diff:"medel" },
+      { name:"Hann åkeson",         code:"7039", diff:"medel" },
+
+      { name:"Malva dottir",        code:"8449", diff:"svår" },
+      { name:"Selma Håkanson",      code:"4933", diff:"svår" },
+      { name:"Patrik Enberg",       code:"1470", diff:"svår" },
+    ];
+
+    function xpForDifficulty(diff){
+      switch(String(diff).toLowerCase()){
+        case "lätt": return 1000;
+        case "medel": return 2500;
+        case "svår": return 5000;
+        case "extrem":
+        case "extrem svår":
+        case "extremsvår": return 10000;
+        default: return 0;
+      }
+    }
+
+    function normalizeName(s){
+      return String(s||"")
+        .normalize("NFD").replace(/\p{Diacritic}/gu,"")
+        .replace(/\s+/g," ").trim().toLowerCase();
+    }
+
+    function findEntry(inputName, inputCode){
+      const n = normalizeName(inputName);
+      const code = String(inputCode||"").trim();
+      for (const e of ENTRIES){
+        const en = e.name === "*" ? "*" : normalizeName(e.name);
+        if ((en === "*" || en === n) && e.code === code) return e;
+      }
+      return null;
+    }
+
+    const KEY = "wingman-level:v4";
+    function loadState(){ try { return JSON.parse(localStorage.getItem(KEY)) ?? { totalXp:0, redeemed:{} }; } catch { return { totalXp:0, redeemed:{} }; } }
+    function saveState(s){ localStorage.setItem(KEY, JSON.stringify(s)); }
+
+    function format(n){ return n.toLocaleString("sv-SE"); }
+    function currentLevel(totalXp){ let lvl=1; for(let i=0;i<LEVEL_THRESHOLDS.length;i++){ if(totalXp>=LEVEL_THRESHOLDS[i]) lvl=i+1; } return lvl; }
+    function needForLevel(lvl){ const idx=Math.min(lvl, LEVEL_THRESHOLDS.length-1); return LEVEL_THRESHOLDS[idx]; }
+
+    const el = {
+      lv: document.getElementById("lv"),
+      xp: document.getElementById("xp"),
+      need: document.getElementById("need"),
+      bar: document.getElementById("bar"),
+      name: document.getElementById("name"),
+      code: document.getElementById("code"),
+      claim: document.getElementById("claim"),
+      msg: document.getElementById("msg"),
+      reset: document.getElementById("reset"),
+      exportBtn: document.getElementById("export"),
+      importBtn: document.getElementById("import"),
+    };
+
+    let state = loadState();
+    render();
+
+    el.claim.addEventListener("click", claim);
+    el.code.addEventListener("keydown", e => { if(e.key === "Enter") claim(); });
+    el.name.addEventListener("keydown", e => { if(e.key === "Enter") claim(); });
+
+    el.reset.addEventListener("click", () => {
+      state = { totalXp:0, redeemed:{} };
+      saveState(state);
+      render();
+      toast("Återställde allt.", "warn");
+    });
+
+    el.exportBtn.addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(state,null,2)], {type:"application/json"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "level-state.json"; a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    el.importBtn.addEventListener("click", async () => {
+      const inp = document.createElement("input");
+      inp.type = "file"; inp.accept = "application/json";
+      inp.onchange = async () => {
+        const f = inp.files?.[0]; if(!f) return;
+        try {
+          const j = JSON.parse(await f.text());
+          if(typeof j.totalXp === "number" && j.redeemed){
+            state = j; saveState(state); render(); toast("Importerade sparfil.","ok");
+          } else throw new Error();
+        } catch { toast("Ogiltig fil.","bad"); }
+      };
+      inp.click();
+    });
+
+    function claim(){
+      const nm = el.name.value;
+      const cd = el.code.value.trim();
+
+      if(!nm || !cd){ toast("Skriv både fullständigt namn och kod.","warn"); return; }
+      if(state.redeemed[cd]){ toast("Den koden är redan inlöst.","warn"); el.code.value=""; return; }
+
+      const entry = findEntry(nm, cd);
+      if(!entry){ toast("Antingen är namnet eller koden fel.", "bad"); return; }
+
+      const add = xpForDifficulty(entry.diff);
+      state.totalXp += add;
+      state.redeemed[cd] = { by:nm, diff:entry.diff, xp:add, at:Date.now() };
+      saveState(state);
+
+      el.code.value = "";
+      render();
+      toast(`+${format(add)} XP (${entry.diff}). Bra jobbat, ${nm}!`, "ok");
+    }
+
+    function render(){
+      const lvl = currentLevel(state.totalXp);
+      const nextNeed = needForLevel(lvl);
+      const prevNeed = LEVEL_THRESHOLDS[Math.max(0, lvl-1)];
+      const haveInThisLevel = Math.max(0, state.totalXp - prevNeed);
+      const needInThisLevel = Math.max(1, nextNeed - prevNeed);
+      const pct = Math.max(0, Math.min(100, Math.round((haveInThisLevel / needInThisLevel) * 100)));
+      el.lv.textContent = String(lvl);
+      el.xp.textContent = format(haveInThisLevel);
+      el.need.textContent = format(needInThisLevel);
+      el.bar.style.width = pct + "%";
+    }
+
+    function toast(text, tone){
+      el.msg.textContent = text;
+      el.msg.className = "msg " + (tone || "");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(()=>{ el.msg.textContent=""; el.msg.className="msg"; }, 3000);
+    }
+  </script>
+</body>
+</html>
